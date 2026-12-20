@@ -33,7 +33,7 @@ module matrix_cache (
       end else begin
           if (wr_matrix_en)
               for (int i = 0; i < 16; i++) begin
-                matrix[n16th_value >> 2][(n16th_value % 4) * 16 + i] <= wr_matrix_data[i*4 +: 4]; // Make sure to assign the correct bits to the matrix
+                matrix[n16th_value[7:2]][{n16th_value[1:0], 4'(i)}] <= wr_matrix_data[i*4 +: 4]; // Make sure to assign the correct bits to the matrix
               end
           if (wr_PrePowHash_en)
               PrePowHash <= wr_PrePowHash;
