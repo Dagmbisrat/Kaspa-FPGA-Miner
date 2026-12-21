@@ -234,7 +234,8 @@ module core #(
     localparam logic [N_MAX_BITS-1:0] ADMIT_LAST = N_MAX_BITS'(N_MAX - 1);
     logic [N_MAX_BITS-1:0] admit_ctr;
     always_ff @(posedge clk or posedge rst) begin
-        if (rst || start || state != STREAM) admit_ctr <= '0;
+        if (rst)                              admit_ctr <= '0;
+        else if (start || state != STREAM)    admit_ctr <= '0;
         else if (admit_ctr == ADMIT_LAST)     admit_ctr <= '0;
         else                                   admit_ctr <= admit_ctr + 1'b1;
     end
