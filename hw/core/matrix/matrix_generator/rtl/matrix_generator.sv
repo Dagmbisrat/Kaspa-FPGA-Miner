@@ -16,7 +16,11 @@ module matrix_generator (
     output logic          rd_en,
     output logic [5:0]    rd_row,
     input  logic [255:0]  rd_row_data,
+    // Not used anymore (core does the cache-hit check now), port kept so the
+    // cache hookup stays the same
+    /* verilator lint_off UNUSEDSIGNAL */
     input  logic [255:0]  rd_PrePowHash
+    /* verilator lint_on UNUSEDSIGNAL */
 );
 
   // PRNG state
