@@ -151,7 +151,12 @@ module core #(
     // ======================================================================
     logic stream_valid;
     logic admit;
-    logic c1_busy, c2_busy;
+    logic c1_busy;
+    // Cshake2 never needs to be gated: admission is already paced to its
+    // rate, so its busy is unused on purpose
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic c2_busy;
+    /* verilator lint_on UNUSEDSIGNAL */
     logic [WID-1:0] work_out;
 
     // 80-byte header: pre_pow_hash | timestamp | 256'b0 | nonce
