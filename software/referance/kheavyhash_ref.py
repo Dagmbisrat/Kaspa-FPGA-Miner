@@ -5,10 +5,7 @@ import random
 import re
 import struct
 import time
-from asyncio.events import AbstractEventLoopPolicy
-from string import printable
 from typing import List, Optional, Tuple
-from webbrowser import get
 
 from Crypto.Hash import cSHAKE256
 from Crypto.Hash.keccak import _raw_keccak_lib

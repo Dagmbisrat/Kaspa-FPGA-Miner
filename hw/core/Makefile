@@ -32,12 +32,13 @@ SRC = \
 
 TB = tb/core_tb.sv
 
-.PHONY: all runtest throughput wave vectors clean help
+.PHONY: all runtest throughput wave vectors clean help lint
 
 help:
 	@echo "Targets:"
 	@echo "  make all         - Alias for runtest"
 	@echo "  make runtest     - Generate vectors, build, and run the core TB"
+	@echo "  make lint        - Lint the RTL with verilator -Wall (warnings fail)"
 	@echo "  make throughput  - Build + run the throughput benchmark"
 	@echo "  make vectors     - Regenerate test vectors from the Python reference"
 	@echo "  make wave        - Run the TB and open the waveform in GTKWave"
@@ -76,6 +77,10 @@ throughput:
 
 wave: runtest
 	gtkwave sim/$(TOP).vcd
+
+# Lint the RTL only (no testbench). Any warning fails.
+lint:
+	verilator --lint-only -Wall --top-module core -GCSHAKE_STAGES=$(CSHAKE_STAGES) -GMATMUL_STAGES=$(MATMUL_STAGES) -GCSHAKE_FOLDED=$(CSHAKE_FOLDED) $(SRC)
 
 clean:
 	rm -rf $(OBJDIR) $(OBJDIR_TP) sim/$(TOP).vcd $(VECTORS)
