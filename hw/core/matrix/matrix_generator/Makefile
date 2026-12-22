@@ -18,12 +18,13 @@ VECTORS     = sim/expected_matrix.mem
 
 JOBS ?= 4
 
-.PHONY: all runtest ranktest latency wave latencywave vectors clean help
+.PHONY: all runtest ranktest latency wave latencywave vectors clean help lint
 
 help:
 	@echo "Targets:"
 	@echo "  make all         - Alias for runtest (default correctness test)"
 	@echo "  make runtest     - Generate vectors, build, run the matrix generator TB"
+	@echo "  make lint        - Lint the RTL with verilator -Wall (warnings fail)"
 	@echo "  make ranktest    - Build + run the rank-check unit TB"
 	@echo "  make latency     - Generate vectors, build, run the latency TB"
 	@echo "  make wave        - Run correctness TB and open the waveform in GTKWave"
@@ -68,6 +69,10 @@ wave: runtest
 
 latencywave: latency
 	gtkwave sim/$(TOP_LAT).vcd
+
+# Lint the RTL only (no testbench). Any warning fails.
+lint:
+	verilator --lint-only -Wall --top-module matrix_generator $(SRC)
 
 clean:
 	rm -rf $(OBJDIR) $(OBJDIR_RANK) $(OBJDIR_LAT) \

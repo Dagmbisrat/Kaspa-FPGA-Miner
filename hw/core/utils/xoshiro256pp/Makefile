@@ -5,11 +5,12 @@ TOP    = $(MODULE)_tb
 OBJDIR = /tmp/xoshiro_build
 VECTORS = sim/expected_vectors.mem
 
-.PHONY: all clean wave vectors help
+.PHONY: all clean wave vectors help lint
 
 help:
 	@echo "Usage:"
 	@echo "  make runtest     - Generate vectors, compile, and run testbench"
+	@echo "  make lint        - Lint the RTL with verilator -Wall (warnings fail)"
 	@echo "  make wave        - Generate vectors, compile, run, and open waveform"
 	@echo "  make vectors     - Generate test vectors from Python reference"
 	@echo "  make clean       - Remove generated files"
@@ -24,6 +25,10 @@ runtest: vectors
 
 wave: runtest
 	gtkwave sim/$(TOP).vcd
+
+# Lint the RTL only (no testbench). Any warning fails.
+lint:
+	verilator --lint-only -Wall --top-module xoshiro256pp $(SRC)
 
 clean:
 	rm -rf $(OBJDIR) sim/$(TOP).vcd $(VECTORS)

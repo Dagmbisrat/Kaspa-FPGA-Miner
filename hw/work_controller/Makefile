@@ -34,11 +34,12 @@ SRC = \
 
 TB = tb/$(MODULE)_tb.sv
 
-.PHONY: all runtest wave vectors clean help
+.PHONY: all runtest wave vectors clean help lint
 
 help:
 	@echo "Targets:"
 	@echo "  make runtest     - Generate vectors, compile, and run the work_controller TB"
+	@echo "  make lint        - Lint the RTL with verilator -Wall (warnings fail)"
 	@echo "  make wave        - Run and open the waveform in GTKWave"
 	@echo "  make vectors     - Regenerate hw/core's Python-reference vectors"
 	@echo "  make clean       - Remove generated files"
@@ -65,6 +66,10 @@ runtest: $(VECTORS)
 
 wave: runtest
 	gtkwave sim/$(TOP).vcd
+
+# Lint the RTL only (no testbench). Any warning fails.
+lint:
+	verilator --lint-only -Wall --top-module work_controller rtl/$(MODULE).sv
 
 clean:
 	rm -rf $(OBJDIR) sim/$(TOP).vcd
