@@ -107,8 +107,11 @@ always_comb begin
     end
 end
 
-always_ff @(posedge clk) begin
+always_ff @(posedge clk)
     pr0 <= stage0_comb;
+
+// Async reset like the rest of the design
+always_ff @(posedge clk or posedge rst) begin
     if (rst) valid_sr <= '0;
     // Gated by ~busy (always 0 when not folded, so no change there): while
     // folded and busy, a caller that doesn't perfectly pulse valid_in must
