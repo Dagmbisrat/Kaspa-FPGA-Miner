@@ -44,11 +44,10 @@ stable that same cycle:
  rdata  ─────────────────< valid >──
 ```
 
-`work_controller` satisfies the read side for free by keeping `rdata` a
-**plain combinational address-decode** of its registers/FIFO head — always
-valid, so it's trivially valid "the cycle after `re`" too. Any read-side
-effect (the found FIFO pop, below) is gated on `re` itself, not on a
-separate state machine.
+`work_controller` registers `rdata` on the `re` edge, so it's valid the
+cycle after `re` and holds until the next read. Any read-side effect (the
+found FIFO pop, below) is gated on `re` itself, not on a separate state
+machine.
 
 ---
 
@@ -58,10 +57,10 @@ separate state machine.
 |:---------:|:------------------|:---:|:-----:|:----------------------------------|
 | 0x00      | CTRL              | W   | 32b   | `start` pulse (bit0)              |
 | 0x04      | STATUS            | R   | 32b   | bit1 = found FIFO non-empty       |
-| 0x08–0x24 | PPH[0..7]         | W   | 8×32b | `pph_reg[255:0]`                  |
-| 0x28–0x2C | TIMESTAMP[0..1]   | W   | 2×32b | `ts_reg[63:0]`                    |
-| 0x30–0x4C | TARGET[0..7]      | W   | 8×32b | `tgt_reg[255:0]`                  |
-| 0x50–0x54 | NONCE_BASE[0..1]  | W   | 2×32b | `nonce_reg[63:0]`                 |
+| 0x08–0x24 | PPH[0..7]         | R/W | 8×32b | `pph_reg[255:0]`                  |
+| 0x28–0x2C | TIMESTAMP[0..1]   | R/W | 2×32b | `ts_reg[63:0]`                    |
+| 0x30–0x4C | TARGET[0..7]      | R/W | 8×32b | `tgt_reg[255:0]`                  |
+| 0x50–0x54 | NONCE_BASE[0..1]  | R/W | 2×32b | `nonce_reg[63:0]`                 |
 | 0x58–0x5C | FOUND_NONCE[0..1] | R   | 2×32b | found-FIFO head, word 0 pops it   |
 | 0x60      | FOUND_WORKID      | R   | 8b    | found-FIFO head (same entry)      |
 | 0x64      | FOUND_COUNT       | R   | 32b   | found-FIFO occupancy              |
@@ -149,6 +148,10 @@ The pop happens on `(addr==0x58 && re)` only — reading `0x5C`/`0x60` just
 reflects whatever the last pop latched, so the host must always read
 `FOUND_NONCE[0]` first for a given entry. Multiple pending finds just repeat
 the sequence: `FOUND_COUNT` reflects however many are still queued.
+
+If a find arrives while the FIFO is full it's dropped, so the queued finds
+stay in order and the host never sees a corrupted entry. Reading
+`FOUND_NONCE[0]` with the FIFO empty returns 0 and doesn't pop.
 
 ---
 

@@ -1,0 +1,25 @@
+# Formal check of work_controller against its spec
+# (docs/work_controller.md), see work_controller_formal.sv.
+#   prove: full proof for every input sequence (abc pdr)
+#   bmc:   bounded search, gives a readable trace when something fails
+[tasks]
+prove
+bmc
+
+[options]
+prove: mode prove
+bmc: mode bmc
+bmc: depth 12
+
+[engines]
+prove: abc pdr
+bmc: smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top work_controller_formal work_controller.sv work_controller_formal.sv
+prep -top work_controller_formal
+
+[files]
+../rtl/work_controller.sv
+work_controller_formal.sv
