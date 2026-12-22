@@ -272,6 +272,8 @@ module core #(
     assign work_out  = tag_work[tag_rd_ptr];
 
     `ifndef SYNTHESIS
+    // Sim-only checks, sampling rst on the clock here is fine
+    /* verilator lint_off SYNCASYNCNET */
     logic [31:0] tag_occ;
     always_ff @(posedge clk or posedge rst) begin
         if (rst) tag_occ <= '0;
@@ -289,6 +291,7 @@ module core #(
     always_ff @(posedge clk)
         if (!rst) assert (!(c1_valid && mm_busy)) else
             $fatal(1, "cshake1 valid_out collided with matmul KCM reload -- token silently dropped");
+    /* verilator lint_on SYNCASYNCNET */
     `endif
 
     assign stream_valid = admit;

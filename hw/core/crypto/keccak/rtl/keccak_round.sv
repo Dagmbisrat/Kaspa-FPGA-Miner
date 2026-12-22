@@ -20,7 +20,11 @@
 // 1600 XOR2 as its own logic level; not naming them lets that XOR merge into
 // the chi cone.  Latency / throughput / bit-level result are unchanged.
 module keccak_round(
+    // cshake chains rounds through one array, Verilator flags that as a
+    // loop on this port. It isn't one.
+    /* verilator lint_off UNOPTFLAT */
     input  logic [63:0] state          [0:4][0:4],
+    /* verilator lint_on UNOPTFLAT */
     input  logic [63:0] round_constant,
     output logic [63:0] out            [0:4][0:4]
 );

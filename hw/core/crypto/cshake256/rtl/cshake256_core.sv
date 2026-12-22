@@ -1,3 +1,5 @@
+// File/module name mismatch is known, rename is TODO #3
+/* verilator lint_off DECLFILENAME */
 module cshake256_pipelined_core #(
     // Mode switch: 0 = unfolded (spatial, one physical round-chain per
     // register layer, 1 hash/cycle streaming). 1 = folded (single reused
@@ -197,7 +199,11 @@ if (!FOLDED) begin : g_unfolded
     for (st = 0; st < STAGES; st++) begin : g_stage
         // Combinational chain of ROUNDS_PER_STAGE rounds.
         // chain[0] = stage input, chain[ROUNDS_PER_STAGE] = stage output.
+        // Not a real loop: each chain[i] only feeds chain[i+1], Verilator
+        // just sees one array
+        /* verilator lint_off UNOPTFLAT */
         logic [63:0] chain [0:ROUNDS_PER_STAGE][0:4][0:4];
+        /* verilator lint_on UNOPTFLAT */
 
         // Stage input mux via generate-if to avoid an illegal kstate[-1] index.
         if (st == 0) begin : g_in_first
@@ -263,7 +269,11 @@ end else begin : g_folded
 
     // Chain of STAGES purely-combinational keccak_round instances.
     // chain[0] = fold input, chain[STAGES] = fold output.
+    // Not a real loop: each chain[i] only feeds chain[i+1], Verilator just
+    // sees one array
+    /* verilator lint_off UNOPTFLAT */
     logic [63:0] chain [0:STAGES][0:4][0:4];
+    /* verilator lint_on UNOPTFLAT */
 
     // iter==0 processing happens exactly on the cycle valid_sr[1] is high
     // (pr1 freshly valid); every other cycle continues looping fold_state.
