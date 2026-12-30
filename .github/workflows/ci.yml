@@ -51,6 +51,20 @@ jobs:
           make -C hw/miner/kaspa_miner lint CSHAKE_FOLDED=0 CSHAKE_STAGES=24
           make -C hw/miner/kaspa_miner lint CSHAKE_FOLDED=1 CSHAKE_STAGES=4 MATMUL_STAGES=32
 
+  # Formal proofs against each IP's spec (SymbiYosys, pinned OSS CAD Suite
+  # so results don't change under us)
+  formal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: YosysHQ/setup-oss-cad-suite@v4
+        with:
+          version: '2026-12-21'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: work_controller
+        run: make -C hw/work_controller formal
+
   test-fixed-config:
     runs-on: ubuntu-latest
     steps:

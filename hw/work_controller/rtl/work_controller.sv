@@ -111,10 +111,8 @@ module work_controller #(
     end
 
     // ------------------------------------------------------------------
-    // Found FIFO. Push is unconditional on `found` -- pushes are rare
-    // enough that overflow handling isn't worth the complexity; falling
-    // more than FOUND_DEPTH finds behind just overwrites the oldest
-    // unread entry.
+    // Found FIFO. A find that arrives while it's full is dropped (unless a
+    // pop frees a slot the same cycle), so queued finds stay in order.
     // ------------------------------------------------------------------
     localparam int FOUND_ABITS = $clog2(FOUND_DEPTH);
 
@@ -124,7 +122,7 @@ module work_controller #(
     logic [FOUND_ABITS:0]   found_count;
 
     logic do_push, do_pop;
-    assign do_push = found;
+    assign do_push = found && ((found_count != FOUND_DEPTH[FOUND_ABITS:0]) || do_pop);
     assign do_pop  = re && (addr == ADDR_FOUND_NONCE0) && (found_count != '0);
 
     always_ff @(posedge clk or posedge rst) begin
@@ -142,7 +140,7 @@ module work_controller #(
             found_count <= '0;
         end else begin
             case ({do_push, do_pop})
-                2'b10:   found_count <= (found_count == FOUND_DEPTH[FOUND_ABITS:0]) ? found_count : found_count + 1'b1;
+                2'b10:   found_count <= found_count + 1'b1;
                 2'b01:   found_count <= found_count - 1'b1;
                 default: found_count <= found_count; // 00 or 11 (push+pop nets to unchanged)
             endcase
