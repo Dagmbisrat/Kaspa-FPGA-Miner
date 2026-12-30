@@ -34,11 +34,12 @@ SRC = \
 
 TB = tb/$(MODULE)_tb.sv
 
-.PHONY: all runtest wave vectors clean help lint
+.PHONY: all runtest wave vectors clean help lint formal
 
 help:
 	@echo "Targets:"
 	@echo "  make runtest     - Generate vectors, compile, and run the work_controller TB"
+	@echo "  make formal      - Prove work_controller against its spec (needs SymbiYosys)"
 	@echo "  make lint        - Lint the RTL with verilator -Wall (warnings fail)"
 	@echo "  make wave        - Run and open the waveform in GTKWave"
 	@echo "  make vectors     - Regenerate hw/core's Python-reference vectors"
@@ -70,6 +71,14 @@ wave: runtest
 # Lint the RTL only (no testbench). Any warning fails.
 lint:
 	verilator --lint-only -Wall --top-module work_controller rtl/$(MODULE).sv
+
+# Formal proof against the spec, runs in FORMAL_DIR so the repo stays clean
+FORMAL_DIR ?= /tmp/work_controller_formal
+formal:
+	rm -rf $(FORMAL_DIR) && mkdir -p $(FORMAL_DIR)
+	cp verif/work_controller.sby verif/work_controller_formal.sv rtl/work_controller.sv $(FORMAL_DIR)/
+	sed -i 's|^\.\./rtl/||' $(FORMAL_DIR)/work_controller.sby
+	cd $(FORMAL_DIR) && sby -f work_controller.sby prove
 
 clean:
 	rm -rf $(OBJDIR) sim/$(TOP).vcd
