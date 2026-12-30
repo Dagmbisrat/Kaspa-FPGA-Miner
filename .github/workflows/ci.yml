@@ -12,6 +12,45 @@ jobs:
   # serial wait; on a miss (pinned version bump) a few jobs rebuild it
   # concurrently instead of one job blocking everyone. actions/cache silently
   # drops duplicate saves to the same key, so concurrent misses don't fail.
+  # Lint every IP with verilator -Wall, any warning fails. Param configs
+  # match the test jobs below.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-sim-env
+
+      - name: keccak
+        run: make -C hw/core/crypto/keccak lint
+      - name: xoshiro256pp
+        run: make -C hw/core/utils/xoshiro256pp lint
+      - name: matrix_generator
+        run: make -C hw/core/matrix/matrix_generator lint
+      - name: cshake256
+        run: |
+          make -C hw/core/crypto/cshake256 lint FOLDED=0 STAGES=24
+          make -C hw/core/crypto/cshake256 lint FOLDED=1 STAGES=1
+          make -C hw/core/crypto/cshake256 lint FOLDED=1 STAGES=4
+      - name: matmul_unit
+        run: |
+          for ns in 1 8 64; do
+            make -C hw/core/matrix/matmul_unit lint NUM_STAGES=$ns INTERNAL_MATRIX=1
+            make -C hw/core/matrix/matmul_unit lint NUM_STAGES=$ns INTERNAL_MATRIX=0
+          done
+      - name: core
+        run: |
+          make -C hw/core lint CSHAKE_FOLDED=0 CSHAKE_STAGES=24
+          make -C hw/core lint CSHAKE_FOLDED=1 CSHAKE_STAGES=1
+          make -C hw/core lint CSHAKE_FOLDED=1 CSHAKE_STAGES=4 MATMUL_STAGES=32
+      - name: work_controller
+        run: make -C hw/work_controller lint
+      - name: uart_if
+        run: make -C hw/io/uart lint
+      - name: kaspa_miner
+        run: |
+          make -C hw/miner/kaspa_miner lint CSHAKE_FOLDED=0 CSHAKE_STAGES=24
+          make -C hw/miner/kaspa_miner lint CSHAKE_FOLDED=1 CSHAKE_STAGES=4 MATMUL_STAGES=32
+
   test-fixed-config:
     runs-on: ubuntu-latest
     steps:

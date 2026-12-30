@@ -29,6 +29,11 @@ module uart_if #(
     localparam int TICK_DIV   = CLK_FREQ_HZ / (BAUD_RATE * OVERSAMPLE);
     localparam int TICK_BITS  = (TICK_DIV > 1) ? $clog2(TICK_DIV) : 1;
 
+    // Compare values sized to the counters they're compared against
+    localparam logic [TICK_BITS-1:0] TICK_LAST = TICK_BITS'(TICK_DIV - 1);
+    localparam logic [3:0]           OS_LAST   = 4'(OVERSAMPLE - 1);
+    localparam logic [3:0]           OS_HALF   = 4'(OVERSAMPLE/2 - 1);
+
     logic [TICK_BITS-1:0] tick_cnt;
     logic                 baud_tick16;
 
@@ -36,7 +41,7 @@ module uart_if #(
         if (rst) begin
             tick_cnt    <= '0;
             baud_tick16 <= 1'b0;
-        end else if (tick_cnt == TICK_DIV-1) begin
+        end else if (tick_cnt == TICK_LAST) begin
             tick_cnt    <= '0;
             baud_tick16 <= 1'b1;
         end else begin
@@ -84,7 +89,7 @@ module uart_if #(
                 end
 
                 RX_START: if (baud_tick16) begin
-                    if (rx_os_cnt == OVERSAMPLE/2 - 1) begin
+                    if (rx_os_cnt == OS_HALF) begin
                         if (!rx_line) begin
                             rx_os_cnt  <= '0;
                             rx_bit_idx <= '0;
@@ -98,7 +103,7 @@ module uart_if #(
                 end
 
                 RX_DATA: if (baud_tick16) begin
-                    if (rx_os_cnt == OVERSAMPLE-1) begin
+                    if (rx_os_cnt == OS_LAST) begin
                         rx_os_cnt            <= '0;
                         rx_shift[rx_bit_idx] <= rx_line;
                         if (rx_bit_idx == 3'd7) rx_state   <= RX_STOP;
@@ -109,7 +114,7 @@ module uart_if #(
                 end
 
                 RX_STOP: if (baud_tick16) begin
-                    if (rx_os_cnt == OVERSAMPLE-1) begin
+                    if (rx_os_cnt == OS_LAST) begin
                         rx_os_cnt     <= '0;
                         rx_byte       <= rx_shift;
                         rx_byte_valid <= 1'b1;
@@ -155,7 +160,7 @@ module uart_if #(
                 end
 
                 TX_BIT: if (baud_tick16) begin
-                    if (tx_os_cnt == OVERSAMPLE-1) begin
+                    if (tx_os_cnt == OS_LAST) begin
                         tx_os_cnt <= '0;
                         if (tx_bit_idx == 4'd9) begin
                             tx      <= 1'b1;

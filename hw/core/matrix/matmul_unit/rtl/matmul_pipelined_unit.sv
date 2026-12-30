@@ -59,6 +59,9 @@ module matmul_pipelined_unit #(
     input  logic         clk,
     input  logic         rst,
 
+    // Only one of the two matrix sources below is used per build, so the
+    // other one is unused on purpose
+    /* verilator lint_off UNUSEDSIGNAL */
     // ---- Matrix load (INTERNAL_MATRIX=1 only; same layout as matrix_cache) --
     input  logic         wr_matrix_en,
     input  logic [7:0]   n16th_value,    // [7:2] = row, [1:0] = 16-element group
@@ -66,6 +69,7 @@ module matmul_pipelined_unit #(
 
     // ---- Wired matrix input (INTERNAL_MATRIX=0 only; from matrix_flat) ------
     input  logic [16383:0] matrix_in,    // matrix_in[(i*64+j)*4 +: 4] = M[i][j]
+    /* verilator lint_on UNUSEDSIGNAL */
 
     // ---- KCM table (re)build ----
     input  logic         matrix_reload,  // 1-cycle pulse: rebuild all product tables
@@ -84,7 +88,6 @@ module matmul_pipelined_unit #(
     localparam int NIB            = 4;
     localparam int COLS_PER_STAGE = N / NUM_STAGES;
     localparam int ACC_W          = 14;  // max dot = 64*(15*15) = 14400 < 2^14
-    localparam int LAT            = NUM_STAGES;
 
     initial begin
         assert (N % NUM_STAGES == 0)
@@ -107,7 +110,7 @@ module matmul_pipelined_unit #(
                             matrix[i][j] <= '0;
                 end else if (wr_matrix_en) begin
                     for (int k = 0; k < 16; k++)
-                        matrix[n16th_value >> 2][(n16th_value % 4) * 16 + k]
+                        matrix[n16th_value[7:2]][{n16th_value[1:0], 4'(k)}]
                             <= wr_matrix_data[k*4 +: 4];
                 end
             end

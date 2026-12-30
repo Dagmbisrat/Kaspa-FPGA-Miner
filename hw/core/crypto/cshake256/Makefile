@@ -16,11 +16,12 @@ JOBS    ?= 4
 FOLDED ?= 0
 STAGES ?= 24
 
-.PHONY: all runtest throughput wave vectors clean help
+.PHONY: all runtest throughput wave vectors clean help lint
 
 help:
 	@echo "Targets:"
 	@echo "  make runtest     - Generate vectors, build, run correctness + latency"
+	@echo "  make lint        - Lint the RTL with verilator -Wall (warnings fail)"
 	@echo "  make throughput  - Build + run the throughput / timing benchmark"
 	@echo "  make wave        - Run correctness TB and open the waveform in GTKWave"
 	@echo "  make vectors     - Regenerate test vectors from the Python reference"
@@ -57,6 +58,10 @@ throughput: $(OBJDIR_TP)/V$(TOP_TP)
 
 wave: runtest
 	gtkwave sim/$(TOP).vcd
+
+# Lint the RTL only (no testbench). Any warning fails.
+lint:
+	verilator --lint-only -Wall --top-module cshake256_pipelined_core -GFOLDED=$(FOLDED) -GSTAGES=$(STAGES) $(SRC)
 
 clean:
 	rm -rf $(OBJDIR) $(OBJDIR_TP) sim/$(TOP).vcd sim/$(TOP_TP).vcd $(VECTORS)

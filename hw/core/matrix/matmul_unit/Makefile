@@ -8,13 +8,15 @@ VECTORS = sim/expected_vectors.mem
 
 JOBS       ?= 4
 NUM_STAGES ?= 8
+INTERNAL_MATRIX ?= 1
 
-.PHONY: all runtest wiretest wave vectors clean help
+.PHONY: all runtest wiretest wave vectors clean help lint
 
 help:
 	@echo "Targets:"
 	@echo "  make all       - Alias for runtest"
 	@echo "  make runtest   - Internal-matrix build (write port): gen vectors, build, run"
+	@echo "  make lint        - Lint the RTL with verilator -Wall (warnings fail)"
 	@echo "  make wiretest  - Wired-matrix build (matrix_in): same vectors, INTERNAL_MATRIX=0"
 	@echo "  make vectors   - Regenerate test vectors from the Python reference"
 	@echo "  make wave      - Run the internal-matrix TB and open the waveform"
@@ -53,6 +55,10 @@ wiretest: $(VECTORS) $(WOBJDIR)/V$(TOP)
 
 wave: runtest
 	gtkwave sim/$(TOP).vcd
+
+# Lint the RTL only (no testbench). Any warning fails.
+lint:
+	verilator --lint-only -Wall --top-module matmul_pipelined_unit -GNUM_STAGES=$(NUM_STAGES) -GINTERNAL_MATRIX=$(INTERNAL_MATRIX) $(SRC)
 
 clean:
 	rm -rf $(OBJDIR) $(WOBJDIR) sim/$(TOP).vcd $(VECTORS)

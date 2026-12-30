@@ -151,7 +151,12 @@ module core #(
     // ======================================================================
     logic stream_valid;
     logic admit;
-    logic c1_busy, c2_busy;
+    logic c1_busy;
+    // Cshake2 never needs to be gated: admission is already paced to its
+    // rate, so its busy is unused on purpose
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic c2_busy;
+    /* verilator lint_on UNUSEDSIGNAL */
     logic [WID-1:0] work_out;
 
     // 80-byte header: pre_pow_hash | timestamp | 256'b0 | nonce
@@ -226,10 +231,12 @@ module core #(
     // bit-for-bit identical to the pipeline's original admission timing.
     // ======================================================================
     localparam int N_MAX_BITS = (N_MAX > 1) ? $clog2(N_MAX) : 1;
+    localparam logic [N_MAX_BITS-1:0] ADMIT_LAST = N_MAX_BITS'(N_MAX - 1);
     logic [N_MAX_BITS-1:0] admit_ctr;
     always_ff @(posedge clk or posedge rst) begin
-        if (rst || start || state != STREAM) admit_ctr <= '0;
-        else if (admit_ctr == N_MAX-1)        admit_ctr <= '0;
+        if (rst)                              admit_ctr <= '0;
+        else if (start || state != STREAM)    admit_ctr <= '0;
+        else if (admit_ctr == ADMIT_LAST)     admit_ctr <= '0;
         else                                   admit_ctr <= admit_ctr + 1'b1;
     end
     assign admit = (state == STREAM) && (admit_ctr == '0) && !c1_busy;
@@ -243,6 +250,7 @@ module core #(
 
     logic [63:0]    tag_nonce [0:TAG_SLOTS-1];
     logic [WID-1:0] tag_work  [0:TAG_SLOTS-1];
+    localparam logic [TAG_ABITS-1:0] TAG_LAST = TAG_ABITS'(TAG_SLOTS - 1);
     logic [TAG_ABITS-1:0] tag_wr_ptr, tag_rd_ptr;
 
     always_ff @(posedge clk or posedge rst) begin
@@ -255,15 +263,17 @@ module core #(
             if (admit) begin
                 tag_nonce[tag_wr_ptr] <= nonce_ctr;
                 tag_work[tag_wr_ptr]  <= work_id;
-                tag_wr_ptr <= (tag_wr_ptr == TAG_SLOTS-1) ? '0 : tag_wr_ptr + 1'b1;
+                tag_wr_ptr <= (tag_wr_ptr == TAG_LAST) ? '0 : tag_wr_ptr + 1'b1;
             end
-            if (valid_out) tag_rd_ptr <= (tag_rd_ptr == TAG_SLOTS-1) ? '0 : tag_rd_ptr + 1'b1;
+            if (valid_out) tag_rd_ptr <= (tag_rd_ptr == TAG_LAST) ? '0 : tag_rd_ptr + 1'b1;
         end
     end
     assign nonce_out = tag_nonce[tag_rd_ptr];
     assign work_out  = tag_work[tag_rd_ptr];
 
     `ifndef SYNTHESIS
+    // Sim-only checks, sampling rst on the clock here is fine
+    /* verilator lint_off SYNCASYNCNET */
     logic [31:0] tag_occ;
     always_ff @(posedge clk or posedge rst) begin
         if (rst) tag_occ <= '0;
@@ -281,6 +291,7 @@ module core #(
     always_ff @(posedge clk)
         if (!rst) assert (!(c1_valid && mm_busy)) else
             $fatal(1, "cshake1 valid_out collided with matmul KCM reload -- token silently dropped");
+    /* verilator lint_on SYNCASYNCNET */
     `endif
 
     assign stream_valid = admit;
