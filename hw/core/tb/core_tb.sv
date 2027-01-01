@@ -97,7 +97,7 @@ module core_tb;
         end
     endtask
 
-    task automatic check_phase(input int p);
+    task automatic check_phase(input int p, input bit quiet = 1'b0);
         logic [NVEC-1:0] got;
         logic [NVEC-1:0] fnd;
         integer nchecked;
@@ -158,7 +158,7 @@ module core_tb;
             if (nchecked < NVEC) begin
                 $display("  TIMEOUT phase %0d: only %0d/%0d results", p, nchecked, NVEC);
                 fail_count = fail_count + 1;
-            end else begin
+            end else if (!quiet) begin
                 $display("  phase %0d done (%0d nonces, found %0d/%0d over target)",
                          p, NVEC, got_pass, exp_pass);
             end
@@ -189,6 +189,70 @@ module core_tb;
             check_phase(p_new);
         end
     endtask
+
+    // START while the matrix of an earlier START is still being built: at
+    // cycle `d` the core is generating, rank checking or rebuilding the matmul
+    // tables. Only the newest job may be hashed, with its own matrix.
+    //   fresh=1: reset first, so neither block's matrix is loaded
+    //   fresh=0: p_new's matrix is the one loaded, p_old interrupts it
+    task automatic run_restart_test(input int p_old, input int p_new,
+                                    input int d, input bit fresh);
+        integer fails_before;
+        begin
+            fails_before = fail_count;
+            if (fresh) begin
+                @(negedge clk) rst = 1'b1;
+                repeat (3) @(negedge clk);
+                rst = 1'b0;
+            end
+            start_phase(p_old);
+            repeat (d) @(posedge clk);
+            start_phase(p_new);
+            check_phase(p_new, 1'b1);
+            if (fail_count != fails_before)
+                $display("  FAIL restart: start(%0d), +%0d cycles start(%0d), fresh=%0b",
+                         p_old, d, p_new, fresh);
+        end
+    endtask
+
+    // An all-zero pph never gives a full-rank matrix (xoshiro stays at zero),
+    // so the job never produces a hash. The next START has to recover.
+    task automatic run_zero_pph_test(input int p_next, input bit fresh);
+        integer hashes;
+        begin
+            if (fresh) begin
+                @(negedge clk) rst = 1'b1;
+                repeat (3) @(negedge clk);
+                rst = 1'b0;
+            end
+            start_phase(p_next);           // only for timestamp/target
+            @(negedge clk);
+            if (fresh) begin
+                rst = 1'b1;
+                repeat (3) @(negedge clk);
+                rst = 1'b0;
+                @(negedge clk);
+            end
+            start        = 1'b1;
+            pre_pow_hash = '0;
+            @(negedge clk);
+            start        = 1'b0;
+            repeat (100) @(posedge clk);   // let the previous job's hashes drain
+            hashes = 0;
+            repeat (5000) @(posedge clk) if (valid_out) hashes = hashes + 1;
+            if (hashes == 0) pass_count = pass_count + 1;
+            else begin
+                fail_count = fail_count + 1;
+                $display("  FAIL zero pph: %0d hashes without a valid matrix", hashes);
+            end
+            run_phase(p_next);
+        end
+    endtask
+
+    // Edges of the build: generate (256), rank check (~140), table rebuild (1024)
+    localparam int NUM_D = 18;
+    localparam int RESTART_D [NUM_D] = '{0, 1, 2, 100, 253, 254, 255, 256, 257,
+                                         300, 390, 400, 410, 900, 1410, 1420, 1430, 1440};
 
     integer p, i, off;
     initial begin
@@ -224,6 +288,19 @@ module core_tb;
         $display("");
         $display("=== Interrupt test: start(1) then start(2) mid-flight ===");
         run_interrupt_test(1, 2);
+
+        $dumpoff;   // the tests below are long, keep them out of the VCD
+        $display("");
+        $display("=== Restart test: start mid-build, %0d offsets ===", 2*NUM_D);
+        for (i = 0; i < NUM_D; i = i + 1) begin
+            run_restart_test(0, 2, RESTART_D[i], 1'b1);
+            run_restart_test(0, 2, RESTART_D[i], 1'b0);
+        end
+
+        $display("");
+        $display("=== Zero pph test ===");
+        run_zero_pph_test(0, 1'b0);
+        run_zero_pph_test(2, 1'b1);
 
         $display("");
         $display("=================================================");

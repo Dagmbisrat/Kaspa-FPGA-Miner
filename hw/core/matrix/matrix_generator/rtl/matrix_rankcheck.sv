@@ -52,19 +52,19 @@ module matrix_rankcheck (
       rank     <= '0;
       for (int i = 0; i < 64; i++) M[i] <= '0;
 
+    // start restarts from any state, so an abandoned check can't finish late
+    end else if (start) begin
+      done     <= 1'b0;
+      full_rank<= 1'b0;
+      load_idx <= '0;
+      col      <= '0;
+      rank     <= '0;
+      state    <= LOAD;
+
     end else begin
       case (state)
 
-        IDLE: begin
-          if (start) begin
-            done     <= 1'b0;
-            full_rank<= 1'b0;
-            load_idx <= '0;
-            col      <= '0;
-            rank     <= '0;
-            state    <= LOAD;
-          end
-        end
+        IDLE: ; // wait for start
 
         LOAD: begin
           if (load_idx < 6'd63)

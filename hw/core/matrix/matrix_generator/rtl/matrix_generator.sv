@@ -78,10 +78,7 @@ module matrix_generator (
   always_comb begin
       fsm_next_state = fsm_current_state;
       case (fsm_current_state)
-          IDLE: begin
-              if (start)
-                fsm_next_state = GENERATE_MATRIX;
-          end
+          IDLE: ; // wait for start
           GENERATE_MATRIX: begin
             if (done_generation)
               fsm_next_state = RANK_CHECK;
@@ -96,6 +93,11 @@ module matrix_generator (
             fsm_next_state = IDLE;
           end
       endcase
+
+      // start restarts from any state: a new block replaces the one being
+      // generated, including one that never reaches full rank (all-zero seed)
+      if (start)
+        fsm_next_state = GENERATE_MATRIX;
   end
 
   // FSM state dependent sequential logic
@@ -109,16 +111,13 @@ module matrix_generator (
         s3_reg <= 64'h0;
     end else begin
         fsm_current_state <= fsm_next_state;
-        case (fsm_current_state)
-          IDLE: begin
-            if (start) begin
-              n16th_value <= 8'h0;
-              s0_reg <= PrePowHash[63:0];
-              s1_reg <= PrePowHash[127:64];
-              s2_reg <= PrePowHash[191:128];
-              s3_reg <= PrePowHash[255:192];
-            end
-          end
+        if (start) begin
+          n16th_value <= 8'h0;
+          s0_reg <= PrePowHash[63:0];
+          s1_reg <= PrePowHash[127:64];
+          s2_reg <= PrePowHash[191:128];
+          s3_reg <= PrePowHash[255:192];
+        end else case (fsm_current_state)
           GENERATE_MATRIX: begin
             s0_reg <= s0_next;
             s1_reg <= s1_next;
