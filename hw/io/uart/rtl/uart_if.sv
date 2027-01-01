@@ -8,7 +8,10 @@
 //   CHK = CMD^ADDR^D0^D1^D2^D3
 module uart_if #(
     parameter int CLK_FREQ_HZ = 200_000_000,
-    parameter int BAUD_RATE   = 3_000_000
+    parameter int BAUD_RATE   = 3_000_000,
+    // A frame is dropped if the line stays idle this long in the middle of
+    // it. Longer than the gaps USB adapters leave, shorter than a host timeout.
+    parameter int FRAME_TIMEOUT_US = 20_000
 ) (
     input  logic        clk,
     input  logic        rst,
@@ -23,29 +26,37 @@ module uart_if #(
     input  logic [31:0] rdata   // valid the cycle after `re` pulses
 );
 
-    // 16x-oversample tick shared by RX and TX. Integer division: pick
-    // CLK_FREQ_HZ/BAUD_RATE ratios that divide evenly to avoid baud drift.
+    // 16x-oversample tick shared by RX and TX. Adds the tick rate every clock
+    // and ticks each time the sum passes CLK_FREQ_HZ, so the average rate is
+    // exact for any CLK_FREQ_HZ/BAUD_RATE and a tick is at most 1 clock off.
     localparam int OVERSAMPLE = 16;
-    localparam int TICK_DIV   = CLK_FREQ_HZ / (BAUD_RATE * OVERSAMPLE);
-    localparam int TICK_BITS  = (TICK_DIV > 1) ? $clog2(TICK_DIV) : 1;
+    localparam int ACC_BITS   = $clog2(CLK_FREQ_HZ + 1);
+    localparam longint TICK_HZ = longint'(BAUD_RATE) * OVERSAMPLE;
+
+    if (TICK_HZ > longint'(CLK_FREQ_HZ)) begin : g_baud_too_fast
+        $error("uart_if: CLK_FREQ_HZ must be at least 16 * BAUD_RATE");
+    end
+
+    localparam logic [ACC_BITS:0] ACC_STEP = (ACC_BITS+1)'(TICK_HZ);
+    localparam logic [ACC_BITS:0] ACC_WRAP = (ACC_BITS+1)'(CLK_FREQ_HZ);
 
     // Compare values sized to the counters they're compared against
-    localparam logic [TICK_BITS-1:0] TICK_LAST = TICK_BITS'(TICK_DIV - 1);
-    localparam logic [3:0]           OS_LAST   = 4'(OVERSAMPLE - 1);
-    localparam logic [3:0]           OS_HALF   = 4'(OVERSAMPLE/2 - 1);
+    localparam logic [3:0] OS_LAST = 4'(OVERSAMPLE - 1);
+    localparam logic [3:0] OS_HALF = 4'(OVERSAMPLE/2 - 1);
 
-    logic [TICK_BITS-1:0] tick_cnt;
-    logic                 baud_tick16;
+    logic [ACC_BITS:0] tick_acc, tick_sum;   // tick_acc stays below CLK_FREQ_HZ
+    logic              baud_tick16;
+    assign tick_sum = tick_acc + ACC_STEP;
 
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
-            tick_cnt    <= '0;
+            tick_acc    <= '0;
             baud_tick16 <= 1'b0;
-        end else if (tick_cnt == TICK_LAST) begin
-            tick_cnt    <= '0;
+        end else if (tick_sum >= ACC_WRAP) begin
+            tick_acc    <= tick_sum - ACC_WRAP;
             baud_tick16 <= 1'b1;
         end else begin
-            tick_cnt    <= tick_cnt + 1'b1;
+            tick_acc    <= tick_sum;
             baud_tick16 <= 1'b0;
         end
     end
@@ -217,6 +228,21 @@ module uart_if #(
     end
     assign tx_byte_in = send_byte;
 
+    // Idle time inside a request frame. Without the timeout, a lost byte
+    // would leave the parser waiting and misread the next frame.
+    localparam longint IDLE_MAX  = longint'(CLK_FREQ_HZ) * FRAME_TIMEOUT_US / 1_000_000;
+    localparam int     IDLE_BITS = $clog2(IDLE_MAX + 1);
+    logic [IDLE_BITS-1:0] idle_cnt;
+    logic                 in_frame, frame_timeout;
+    assign in_frame      = (frame_state inside {F_CMD, F_ADDR, F_D0, F_D1, F_D2, F_D3, F_CHK});
+    assign frame_timeout = (idle_cnt == IDLE_BITS'(IDLE_MAX));
+
+    always_ff @(posedge clk or posedge rst) begin
+        if (rst)                                         idle_cnt <= '0;
+        else if (!in_frame || rx_state != RX_IDLE)       idle_cnt <= '0;
+        else if (!frame_timeout)                         idle_cnt <= idle_cnt + 1'b1;
+    end
+
     assign addr  = addr_reg;
     assign wdata = data_reg;
     assign we    = (frame_state == F_WR);
@@ -289,6 +315,8 @@ module uart_if #(
 
                 default: frame_state <= F_WAIT_SOF;
             endcase
+
+            if (in_frame && frame_timeout) frame_state <= F_WAIT_SOF;
         end
     end
 
