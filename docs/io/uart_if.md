@@ -39,6 +39,8 @@ what `CTRL` or `TARGET` mean — that's `work_controller`'s job.
 - Default **3,000,000 baud** (easy for common FT232/CP2102 USB-UART bridges),
   exposed as build-time parameters `CLK_FREQ_HZ` / `BAUD_RATE` rather than
   hardcoded.
+- The bit timing averages out exactly for any `CLK_FREQ_HZ` / `BAUD_RATE`, as
+  long as the clock is at least 16 times the baud rate (checked at build time).
 
 ---
 
@@ -162,6 +164,11 @@ essentially free in hardware, and trivial to check in a test harness.
                                                                 response frame
 ```
 
+If a byte gets lost, the rest of the frame never comes. After
+`FRAME_TIMEOUT_US` (default 20 ms) of idle line in the middle of a frame, the
+parser drops it without an answer and goes back to `WAIT_SOF`. Keep the host's
+own timeout longer than this.
+
 A bad checksum (or a mid-frame glitch) just drops back to `WAIT_SOF` and
 resyncs on the next `0xAA` — no host-side retry protocol needed beyond
 "resend if no response arrives."
@@ -184,7 +191,9 @@ this without any real PHY: a behavioral bit-bang UART model plays the host,
 driving `uart_if`'s `rx` pin and sampling its `tx` pin at the configured
 baud, against a stand-in register-bus memory (not a real `work_controller`).
 Covers a write + readback, a bad-checksum request (expect NACK), and a
-stray non-SOF byte before a valid frame (expect `WAIT_SOF` to resync).
+stray non-SOF byte before a valid frame (expect `WAIT_SOF` to resync), a frame
+cut short (expect the timeout), pauses inside a frame, and the bit timing at the
+default 200 MHz / 3 Mbaud.
 
 ---
 

@@ -8,6 +8,8 @@ module uart_if_tb;
     localparam int CLK_FREQ_HZ = 16_000_000;
     localparam int BAUD_RATE   = 1_000_000;
     localparam int BIT_CYCLES  = CLK_FREQ_HZ / BAUD_RATE;
+    localparam int TIMEOUT_US  = 100;      // short, so the test stays quick
+    localparam int TIMEOUT_CYC = CLK_FREQ_HZ / 1_000_000 * TIMEOUT_US;
 
     localparam logic [7:0] CMD_READ_REQ  = 8'h00;
     localparam logic [7:0] CMD_WRITE_REQ = 8'h01;
@@ -29,8 +31,9 @@ module uart_if_tb;
     logic [31:0] rdata;
 
     uart_if #(
-        .CLK_FREQ_HZ(CLK_FREQ_HZ),
-        .BAUD_RATE  (BAUD_RATE)
+        .CLK_FREQ_HZ     (CLK_FREQ_HZ),
+        .BAUD_RATE       (BAUD_RATE),
+        .FRAME_TIMEOUT_US(TIMEOUT_US)
     ) dut (
         .clk  (clk),
         .rst  (rst),
@@ -49,6 +52,36 @@ module uart_if_tb;
     logic [31:0] mem [0:255];
     always_ff @(posedge clk) if (we) mem[addr] <= wdata;
     assign rdata = mem[addr];
+
+    // Second DUT at the default 200 MHz / 3 Mbaud, where a bit is 66.67
+    // clocks. The same 10 ns clock stands for 200 MHz here, so a bit is 666.7 ns.
+    localparam real BIT_NS = 10.0 * 200.0 / 3.0;
+    logic        rx2 = 1'b1, tx2;
+    logic [7:0]  addr2;
+    logic [31:0] wdata2, got2;
+    logic        we2, re2;
+    int          writes2 = 0;
+    uart_if dut_frac (
+        .clk(clk), .rst(rst), .rx(rx2), .tx(tx2), .addr(addr2), .wdata(wdata2),
+        .we(we2), .re(re2), .rdata(32'h0)
+    );
+    always_ff @(posedge clk) if (we2 && addr2 == 8'h14) begin
+        got2    <= wdata2;
+        writes2 <= writes2 + 1;
+    end
+
+    task automatic send_byte2(input logic [7:0] data);
+        begin
+            rx2 = 1'b0;
+            #(BIT_NS);
+            for (int i = 0; i < 8; i++) begin
+                rx2 = data[i];
+                #(BIT_NS);
+            end
+            rx2 = 1'b1;
+            #(BIT_NS);
+        end
+    endtask
 
     int pass_count = 0;
     int fail_count = 0;
@@ -173,6 +206,55 @@ module uart_if_tb;
         check(raddr == 8'h30,         "resync: bad ADDR echo");
         check(rdat  == 32'h11223344,  "resync: bad DATA echo");
         check(mem[8'h30] == 32'h11223344, "resync: register bus write did not land");
+
+        $display("Test 5: frame cut short -> dropped after the timeout, next frame works");
+        send_byte(SOF);
+        send_byte(CMD_WRITE_REQ);
+        send_byte(8'h40);
+        repeat (TIMEOUT_CYC + 4*BIT_CYCLES) @(posedge clk);
+        check(tx == 1'b1, "timeout: a dropped frame must not be answered");
+        send_frame(CMD_WRITE_REQ, 8'h44, 32'h55667788);
+        recv_frame(sof, cmd, raddr, rdat, chk);
+        check(cmd   == CMD_WRITE_ACK, "timeout: bad CMD");
+        check(raddr == 8'h44,         "timeout: bad ADDR echo");
+        check(mem[8'h44] == 32'h55667788, "timeout: write after it did not land");
+        check(mem[8'h40] == 32'h0,        "timeout: cut-off write must not land");
+
+        $display("Test 6: pauses inside a frame shorter than the timeout are fine");
+        begin
+            logic [7:0] f [8];
+            f = '{SOF, CMD_WRITE_REQ, 8'h48, 8'h04, 8'h03, 8'h02, 8'h01,
+                  CMD_WRITE_REQ ^ 8'h48 ^ 8'h04 ^ 8'h03 ^ 8'h02 ^ 8'h01};
+            for (int i = 0; i < 8; i++) begin
+                send_byte(f[i]);
+                if (i < 7) repeat (TIMEOUT_CYC - 4*BIT_CYCLES) @(posedge clk);
+            end
+        end
+        recv_frame(sof, cmd, raddr, rdat, chk);
+        check(cmd == CMD_WRITE_ACK,       "pauses: bad CMD");
+        check(mem[8'h48] == 32'h01020304, "pauses: write did not land");
+
+        $display("Test 7: default 200 MHz / 3 Mbaud, 66.67 clocks per bit");
+        begin
+            logic [7:0] f [8];
+            realtime t0, t1;
+            real     bit_err;
+            f = '{SOF, CMD_WRITE_REQ, 8'h14, 8'hEF, 8'hBE, 8'hAD, 8'hDE,
+                  CMD_WRITE_REQ ^ 8'h14 ^ 8'hEF ^ 8'hBE ^ 8'hAD ^ 8'hDE};
+            fork
+                for (int i = 0; i < 8; i++) send_byte2(f[i]);
+                begin
+                    // SOF is 0xAA: start bit falls, bit 7 rises 8 bits later
+                    @(negedge tx2) t0 = $realtime;
+                    repeat (4) @(posedge tx2);
+                    t1 = $realtime;
+                end
+            join
+            bit_err = ((t1 - t0) / (8.0 * BIT_NS) - 1.0) * 100.0;
+            $display("  tx bit length is off by %0.2f%%", bit_err);
+            check(writes2 == 1 && got2 == 32'hDEADBEEF, "3 Mbaud: write did not land");
+            check(bit_err > -1.5 && bit_err < 1.5,      "3 Mbaud: tx baud rate is off");
+        end
 
         $display("");
         $display("=================================================");
