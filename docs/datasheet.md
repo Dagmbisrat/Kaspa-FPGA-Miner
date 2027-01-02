@@ -14,7 +14,7 @@ SystemVerilog. MIT licensed.
 | **Host interface** | 3-wire UART, or a 32-bit register bus if you integrate `work_controller` directly |
 | **Clocking** | One clock domain, asynchronous active-high reset |
 | **Hash rate** | 1 hash per clock unfolded, or 1 hash every `24/CSHAKE_STAGES + 2` clocks folded |
-| **Measured** | ~6.5 MH/s on an XC7K325T at 55.56 MHz, every found nonce checked against the Python reference |
+| **Measured** | At least 6.78 MH/s on an XC7K325T at 55.56 MHz, every found nonce checked against the Python reference |
 | **Memory** | No block RAM. The matrix tables use LUT RAM |
 | **Not included** | Clock generation, reset synchronization, network or pool software in hardware |
 
@@ -175,14 +175,15 @@ on `xc7k325tffg900-1`, Vivado 2026.1:
 
 | Parameters | Clock | LUT | FF | BRAM | Worst setup slack | Hash rate |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| `CSHAKE_FOLDED=1, CSHAKE_STAGES=4, MATMUL_STAGES=32` | 55.56 MHz | 127,367 (62.5%) | 70,449 (17.3%) | 0 | +0.391 ns | ~6.5 MH/s measured, 6.94 MH/s from the formula |
+| `CSHAKE_FOLDED=1, CSHAKE_STAGES=4, MATMUL_STAGES=32` | 55.56 MHz | 129,474 (63.5%) | 70,396 (17.3%) | 0 | +0.262 ns | at least 6.78 MH/s measured, 6.94 MH/s from the formula |
 
 Routing congestion limits the clock on this part, so the design needs the
 floorplan and the place and route directives in the
 [board README](../fpga/boards/k325t_ffg900/README.md).
 
-These numbers are from a build made on 2026-10-09, before the reset and
-found-FIFO fixes that are now in the RTL.
+These numbers are from commit `1e3098f`, built on 2027-01-01. The measured rate
+is a lower bound: the nonces covered by 25 finds (140.6 million) divided by the
+host's wall-clock time (20.7 s). All 25 finds matched the Python reference.
 
 ---
 
