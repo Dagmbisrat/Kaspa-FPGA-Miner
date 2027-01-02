@@ -88,6 +88,28 @@ jobs:
           path: hw/**/sim/*.vcd
           if-no-files-found: ignore
 
+  # Host interface blocks on their own: uart_if against a register-bus memory,
+  # work_controller against a real core (folded, see its Makefile).
+  test-host-if:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-sim-env
+
+      - name: uart_if
+        run: make -C hw/io/uart runtest
+
+      - name: work_controller
+        run: make -C hw/work_controller runtest
+
+      - name: Upload waveforms on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: waveforms-${{ github.job }}-${{ strategy.job-index }}
+          path: hw/**/sim/*.vcd
+          if-no-files-found: ignore
+
   # cshake256_pipelined_core: FOLDED/STAGES boundary configs. Full sweep of
   # all 16 combos is deliberately not run here — see docs/folding_parameters.md.
   test-cshake256:
