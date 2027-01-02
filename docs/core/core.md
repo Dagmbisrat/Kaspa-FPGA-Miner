@@ -101,6 +101,17 @@ streams immediately.
 > completion and stream before the new matrix is ready. `load_seen` applies the
 > same "rise then fall" guard to matmul's `busy` in the LOAD state.
 
+### START during GEN or LOAD
+
+A `start` can arrive at any time, also while an earlier job's matrix is still
+being built. It always wins: the generator, the rank check and the table
+rebuild all restart from any state, so the core never mixes two matrices.
+`tables_valid` is low from the moment a rebuild begins until it completes, and
+a job only skips to `STREAM` when it is high and `pre_pow_hash == pph_reg`.
+
+An all-zero `pre_pow_hash` never gives a full-rank matrix, so that job
+produces no hashes. The next `start` recovers the core.
+
 ---
 
 ## Streaming Datapath
@@ -240,6 +251,9 @@ make runtest CSHAKE_FOLDED=1     # fold both cSHAKE cores (N_MAX=C_LAT_CSHAKE)
 - Phase 0: fresh matrix generation (block A)
 - Phase 1: cache-hit re-use (block A, new nonce base)
 - Phase 2: block switch + regeneration (block B)
+- Restart test: `start` at 18 points of an earlier job's GEN and LOAD, with
+  and without a matrix already loaded
+- Zero pph test: no hashes, and the next job works
 - Interrupt test: `start` mid-stream on a second job — checks the tag FIFO
   correctly discards the abandoned job's stale in-flight result
 

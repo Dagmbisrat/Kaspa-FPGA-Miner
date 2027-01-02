@@ -149,16 +149,15 @@ module matmul_pipelined_unit #(
             ld_col   <= '0;
             ld_k     <= '0;
             for (int i = 0; i < N; i++) ld_run[i] <= '0;
+        end else if (matrix_reload) begin
+            // Also restarts a rebuild that is still running
+            ld_state <= LD_RUN;
+            ld_col   <= '0;
+            ld_k     <= '0;
+            for (int i = 0; i < N; i++) ld_run[i] <= '0;
         end else begin
             case (ld_state)
-                LD_IDLE: begin
-                    if (matrix_reload) begin
-                        ld_state <= LD_RUN;
-                        ld_col   <= '0;
-                        ld_k     <= '0;
-                        for (int i = 0; i < N; i++) ld_run[i] <= '0;
-                    end
-                end
+                LD_IDLE: ; // wait for matrix_reload
                 LD_RUN: begin
                     // pp[ld_col][ld_k] <= ld_run  is written by g_pp_col below.
                     for (int i = 0; i < N; i++)

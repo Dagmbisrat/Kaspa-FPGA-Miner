@@ -79,7 +79,8 @@ module core #(
 
     // ---- Block context ----
     logic [255:0] blk_pph;    // pph of the block currently being mined
-    logic [255:0] pph_reg;    // pph the cached matrix was generated for
+    logic [255:0] pph_reg;    // pph the matmul tables were built for
+    logic         tables_valid; // tables are complete and match pph_reg
     logic [63:0]  ts_reg;
     logic [63:0]  nonce_ctr;
     logic [255:0] tgt_reg;      // difficulty target for the current work
@@ -322,6 +323,7 @@ module core #(
             state            <= IDLE;
             blk_pph          <= '0;
             pph_reg          <= '0;
+            tables_valid     <= 1'b0;
             ts_reg           <= '0;
             nonce_ctr        <= '0;
             tgt_reg          <= '0;
@@ -341,12 +343,12 @@ module core #(
                 nonce_ctr <= nonce;
                 tgt_reg   <= target;
                 work_id   <= work_id + 1'b1;
-                if (pre_pow_hash != pph_reg) begin
-                    matrix_gen_start <= 1'b1;   // seeds MatrixGen next cycle
+                if (!tables_valid || pre_pow_hash != pph_reg) begin
+                    matrix_gen_start <= 1'b1;   // (re)seeds MatrixGen next cycle
                     gen_ack          <= 1'b0;   // wait for a fresh done (not the stale level)
                     state            <= GEN;
                 end else begin
-                    state <= STREAM;            // matrix already cached
+                    state <= STREAM;            // tables already built
                 end
             end else begin
                 case (state)
@@ -356,6 +358,7 @@ module core #(
                         if (gen_ack && matrix_gen_done) begin
                             pph_reg   <= blk_pph;
                             mm_reload <= 1'b1;            // rebuild matmul KCM tables
+                            tables_valid <= 1'b0;         // until the rebuild is done
                             load_seen <= 1'b0;
                             state     <= LOAD;
                         end
@@ -363,7 +366,10 @@ module core #(
                     LOAD: begin
                         // Wait for the matmul KCM rebuild: see busy rise, then fall.
                         if (mm_busy)               load_seen <= 1'b1;
-                        if (load_seen && !mm_busy) state     <= STREAM;
+                        if (load_seen && !mm_busy) begin
+                            tables_valid <= 1'b1;
+                            state        <= STREAM;
+                        end
                     end
                     STREAM: begin
                         if (admit) nonce_ctr <= nonce_ctr + 64'd1;
